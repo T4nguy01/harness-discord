@@ -571,3 +571,33 @@ async def test_agent_category_deleted_by_hand_is_checked_and_made_again(e):
     assert [c["name"] for c in cats] == ["🤖｜AGENTS · DEV"]              # one new category
     assert e.bot.lay["cat_agents:dev"] == cats[0]["id"]
     assert [c["parent_id"] for c in e.fd.made if c["parent_id"]] == [cats[0]["id"]]   # the channel is in it
+
+
+@scenario
+async def test_full_agent_category_is_an_error_not_replaced(e):
+    """A category that still exists (full: 50 channels) and refuses a channel is not deleted: no new category, the error is raised."""
+    a = {"path": "projects/dev/topics/chat/agents/dependabot", "project": "dev", "topic": "chat", "name": "dependabot", "display_name": "dependabot"}
+    e.fh.agents = [a]
+    e.bot.lay["cat_agents:dev"] = "CAT"
+    e.fd.guild_chans = [{"id": "CAT", "type": 4, "name": "🤖｜AGENTS · DEV"}]
+    e.fd.fail_next = [(400, {"message": "Invalid Form Body", "code": 50035, "errors": {"parent_id": {"_errors": []}}})]
+    await e.bot.relay.agents()
+    assert e.fd.made == []                                               # no category, no channel
+    assert e.bot.lay["cat_agents:dev"] == "CAT"
+    assert e.bot.relay.agent_of_thread("anything") == ""
+
+
+@scenario
+async def test_regroup_into_a_category_deleted_by_hand_is_made_again(e):
+    """An agent channel moved to its group: a deleted category is checked, made again, and the move is retried once."""
+    a = {"path": "projects/dev/topics/chat/agents/dependabot", "project": "dev", "topic": "chat", "name": "dependabot", "display_name": "dependabot"}
+    e.fh.agents = [a]
+    e.bot.relay.st["agents"][a["path"]] = {"seen": 0, "thread": "CH1", "kind": "channel", "group": "other"}
+    e.bot.lay["cat_agents:dev"] = "GONE"
+    e.fd.guild_chans = []
+    e.fd.fail_next = [(400, {"message": "Invalid Form Body", "code": 50035, "errors": {"parent_id": {"_errors": []}}})]
+    await e.bot.relay.agents()
+    cats = [c for c in e.fd.made if not c["parent_id"]]
+    assert [c["name"] for c in cats] == ["🤖｜AGENTS · DEV"]
+    assert e.fd.modified == [("CH1", {"parent_id": cats[0]["id"]})]
+    assert e.bot.relay.st["agents"][a["path"]]["group"] == "dev"

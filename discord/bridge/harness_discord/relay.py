@@ -414,6 +414,22 @@ class Relay:
         b.store.save()
         return c["id"]
 
+    async def _in_agent_cat(self, project: str, call):
+        """Runs call(category_id) in the group category. A category deleted by hand (400 parent_id, and no such
+        category on the server) is checked and made again, once. A category that still exists (full: 50 channels,
+        or refused for another reason) is a real error: raised, not replaced."""
+        cat = await self._agent_cat(project)
+        try:
+            return await call(cat)
+        except DiscordError as e:
+            if e.status != 400 or "parent_id" not in str(e.body) or await self._agent_cat_live(cat):
+                raise
+            log.warning("category of %s is gone (%s): checked and made again", project, e)
+            return await call(await self._agent_cat(project, check=True))
+
+    async def _agent_cat_live(self, cid: str) -> bool:
+        return any(c["id"] == cid and c["type"] == 4 for c in await self.bot.rest.guild_channels(self.bot.lay["guild"]))
+
     async def _agent_channel(self, a: dict, info: dict) -> bool:
         """A private text channel for the agent, in the category of its group (created once; False when it cannot be made now)."""
         b = self.bot
@@ -425,16 +441,9 @@ class Relay:
         if cname in self.dup:
             cname = slug(f"{a['topic']}-{label}")
         topic = f"{a['project']}/{a['topic']} · {label}"
-        make = lambda parent: b.rest.create_channel(b.lay["guild"], cname, 0, parent=parent, topic=topic,
-                                                    overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
-        try:
-            ch = await make(cat)
-        except DiscordError as e:
-            if e.status != 400 or "parent_id" not in str(e.body):    # not a stale category: a real error
-                raise
-            log.warning("category of %s is gone (%s): checked and made again", a["project"], e)
-            cat = await self._agent_cat(a["project"], check=True)     # one retry with a verified category
-            ch = await make(cat)
+        make = lambda cat: b.rest.create_channel(b.lay["guild"], cname, 0, parent=cat, topic=topic,
+                                                 overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
+        ch = await self._in_agent_cat(a["project"], make)
         info["thread"], info["kind"], info["group"] = ch["id"], "channel", a["project"]
         b.store.save()
         await asyncio.sleep(0.7)                                  # channel creation rate limit
@@ -442,8 +451,7 @@ class Relay:
 
     async def _agent_regroup(self, a: dict, info: dict) -> None:
         """A channel made before the groups existed moves into the category of its group."""
-        cat = await self._agent_cat(a["project"])
-        await self.bot.rest.modify_channel(info["thread"], parent_id=cat)
+        await self._in_agent_cat(a["project"], lambda cat: self.bot.rest.modify_channel(info["thread"], parent_id=cat))
         info["group"] = a["project"]
         self.bot.store.save()
         await asyncio.sleep(0.5)
