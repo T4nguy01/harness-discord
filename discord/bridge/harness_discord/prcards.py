@@ -217,7 +217,8 @@ class PrCards:
         Else (reason for the owner, final): final = the card is closed (PR changed); not final = the buttons stay."""
         t, ref = self.bot.t, rec["ref"]
         sw = self.steward()
-        rc, out, err = await self.gh("pr", "view", str(ref["n"]), "--repo", ref["repo"], "--json", sw.FIELDS)
+        # « state » : pr list le filtre (--state open) et ne le renvoie pas ; pr view oui. Sans lui, Fusionner refuse toujours.
+        rc, out, err = await self.gh("pr", "view", str(ref["n"]), "--repo", ref["repo"], "--json", sw.FIELDS + ",state")
         if rc != 0:
             return t("pr_guard", why="gh " + err.strip()[:80]), False
         pr = json.loads(out or "{}")
