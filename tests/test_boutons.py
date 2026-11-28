@@ -291,3 +291,17 @@ async def test_card_survives_a_restart_without_a_second_post(tmp_path):
     await bot2.prcards.tick()
     assert bot2.rest.sent == []
     assert f"{REPO}#7" in bot2.store.data["prcards"]
+
+
+
+async def test_every_confirmed_click_gets_a_visible_answer(tmp_path):
+    """Régression : après « Oui, confirmer », le clic n'avait qu'un accusé muet ; la réponse n'allait qu'à la carte."""
+    bot = make_bot(tmp_path)
+    tm, tr = await post_card(bot)
+    bot.gh.pr["labels"] = [{"name": "major"}]                        # la carte devient périmée : refus final
+    await bot._on_interaction(inter(f"dc:{tm}:go"))
+    await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I2"))
+    assert len(bot.rest.followups) == 1 and bot.rest.followups[0]    # réponse visible au cliqueur
+    await bot._on_interaction(inter(f"dc:{tr}:go", iid="I3"))        # jeton de la même carte : révoqué, réponse visible
+    assert bot.rest.responses[-1]["kind"] == 4 and bot.rest.responses[-1]["ephemeral"]
+    assert bot.rest.responses[-1]["content"]

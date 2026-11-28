@@ -92,11 +92,20 @@ class Decisions:
             rec["state"], rec["exp"] = "open", time.time() + self.ttl()
             b.store.save()
             b.audit.log("bouton", f"{kind} {label}", "reporté " + text[:100])
-            return await self.note(rec, text)
+            await self.note(rec, text)
+            return await self.answer(i, text)
         rec["state"] = "done"
         b.store.save()
         b.audit.log("bouton", f"{kind} {label}", ("ok " if ok else "refus ") + text[:100])
         await self.close(rec, text, GREEN if ok else RED)
+        await self.answer(i, text)
+
+    async def answer(self, i: dict, text: str) -> None:
+        """The clicker always gets a visible answer (the card may be gone): a follow-up, private to them."""
+        try:
+            await self.bot.rest.followup(i, self.bot.gw.app_id, text[:1900] or "ok", ephemeral=True)
+        except DiscordError as e:
+            log.warning("decision answer: %s", e)
 
     async def close(self, rec: dict, text: str, color: int) -> None:
         """Take the buttons away from the card and write how it ended."""
