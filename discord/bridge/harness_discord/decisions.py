@@ -3,6 +3,8 @@
 Un bouton porte `dc:<jeton>:<action>`. Le jeton (8 octets aléatoires) vit dans store.data["decisions"] : il n'a de sens
 que pour une action enregistrée, il expire, et il passe une seule fois de « ouvert » à « en cours » puis « fait ».
 Deux clics pour une action destructive : « go » demande confirmation (message privé), « ok » exécute.
+Si le handler refuse pour une raison passagère (retry), le jeton redevient ouvert, de nouvelle durée, et la carte garde ses boutons.
+Un jeton expiré ne ferme pas la carte : le poller la renouvelle.
 Le contenu d'un message (titre de PR, texte) n'est jamais exécuté : seuls le jeton et l'action le sont.
 Qui peut cliquer : Bot._on_interaction (liste blanche `button_users` + propriétaire). Un refus est silencieux et journalisé."""
 from __future__ import annotations
@@ -21,8 +23,8 @@ CID = re.compile(r"dc:([0-9a-f]{16}):([a-z]{2,4})", re.ASCII)
 GREEN, RED, GREY = 0x57F287, 0xED4245, 0x95A5A6
 KEEP = 200
 
-# handler(rec, i) -> (ok, texte court de fin). Seule fonction qui agit sur le monde.
-Handler = Callable[[dict, dict], Awaitable[tuple[bool, str]]]
+# handler(rec, i) -> (ok, texte court de fin, retry). retry = True : rien n'est fait, la carte reste réessayable.
+Handler = Callable[[dict, dict], Awaitable[tuple[bool, str, bool]]]
 
 
 class Decisions:
@@ -66,9 +68,8 @@ class Decisions:
         if not rec or rec.get("state") != "open":
             return await self.stale(i)
         if time.time() >= rec.get("exp", 0):
-            rec["state"] = "expired"
+            rec["state"] = "expired"                                 # the card stays: the poll renews its buttons
             b.store.save()
-            await self.close(rec, b.t("btn_expired"), GREY)
             return await self.stale(i, "btn_expired")
         kind = rec["kind"]
         if act == "go":                                              # first click: ask, nothing happens yet
@@ -82,13 +83,19 @@ class Decisions:
         b.store.save()
         await b.rest.respond(i, 6)
         try:
-            ok, text = await self.handlers[kind](rec, i)
+            ok, text, retry = await self.handlers[kind](rec, i)
         except Exception as e:  # noqa: BLE001
             log.exception("decision %s", kind)
-            ok, text = False, f"{type(e).__name__}"
+            ok, text, retry = False, f"{type(e).__name__}", True
+        label = rec["ref"].get("label", "")
+        if retry:                                                    # nothing done: the same button works again
+            rec["state"], rec["exp"] = "open", time.time() + self.ttl()
+            b.store.save()
+            b.audit.log("bouton", f"{kind} {label}", "reporté " + text[:100])
+            return await self.note(rec, text)
         rec["state"] = "done"
         b.store.save()
-        b.audit.log("bouton", f"{kind} {rec['ref'].get('label', '')}", ("ok " if ok else "refus ") + text[:100])
+        b.audit.log("bouton", f"{kind} {label}", ("ok " if ok else "refus ") + text[:100])
         await self.close(rec, text, GREEN if ok else RED)
 
     async def close(self, rec: dict, text: str, color: int) -> None:
@@ -103,3 +110,15 @@ class Decisions:
             await self.bot.rest.edit(ref["channel"], ref["message"], components=[], embeds=[embed])
         except DiscordError as e:
             log.warning("decision card edit: %s", e)
+
+    async def note(self, rec: dict, text: str) -> None:
+        """Write why the action did not happen yet; the buttons stay on the card."""
+        ref = rec.get("ref") or {}
+        if not ref.get("channel") or not ref.get("message"):
+            return
+        embed = dict(ref.get("embed") or {"title": ref.get("label", "")})
+        embed["fields"] = [f for f in embed.get("fields", []) if f.get("name") != "✓"] + [{"name": "✓", "value": text[:900]}]
+        try:
+            await self.bot.rest.edit(ref["channel"], ref["message"], embeds=[embed])
+        except DiscordError as e:
+            log.warning("decision card note: %s", e)

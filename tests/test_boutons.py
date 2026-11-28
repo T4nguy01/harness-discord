@@ -175,7 +175,7 @@ async def test_listed_user_may_press_but_only_once(tmp_path):
     assert responded(bot, "I4")[0]["ephemeral"]
 
 
-async def test_expired_button_does_nothing_and_its_card_is_closed(tmp_path):
+async def test_expired_button_does_nothing_and_the_poll_renews_the_card(tmp_path):
     bot = make_bot(tmp_path)
     tm, _ = await post_card(bot)
     bot.decisions.st[tm]["exp"] = time.time() - 1
@@ -183,8 +183,48 @@ async def test_expired_button_does_nothing_and_its_card_is_closed(tmp_path):
     r = responded(bot)[-1]
     assert r["ephemeral"] and "expiré" in r["content"]
     assert bot.decisions.st[tm]["state"] == "expired"
+    assert bot.rest.edits == []                                      # the card is kept, its buttons too
+    await bot.prcards.tick()                                         # renewed: new tokens, old ones off
+    new_tm = bot.rest.edits[-1]["components"][0]["components"][0]["custom_id"].split(":")[1]
+    assert new_tm != tm
+    await bot._on_interaction(inter(f"dc:{new_tm}:go"))
+    await bot._on_interaction(inter(f"dc:{new_tm}:ok", iid="I2"))
+    assert len(bot.gh.did("merge")) == 1
+
+
+async def test_cancelled_check_is_red_and_the_card_stays_retryable(tmp_path):
+    bot = make_bot(tmp_path, pr_data=pr(statusCheckRollup=[{"__typename": "CheckRun", "status": "COMPLETED",
+                                                            "conclusion": "CANCELLED"}]))
+    tm, _ = await post_card(bot)
+    await bot._on_interaction(inter(f"dc:{tm}:go"))
     await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I2"))
     assert bot.gh.did("merge") == []
+    assert bot.decisions.st[tm]["state"] == "open"                   # buttons stay, the click can be retried
+    assert bot.rest.edits[-1]["components"] is None                  # card not closed
+
+
+async def test_pending_ci_keeps_buttons_then_merges_when_green(tmp_path):
+    bot = make_bot(tmp_path, pr_data=pr(statusCheckRollup=[{"__typename": "CheckRun", "status": "IN_PROGRESS"}]))
+    tm, _ = await post_card(bot)
+    await bot._on_interaction(inter(f"dc:{tm}:go"))
+    await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I2"))
+    assert bot.gh.did("merge") == [] and bot.decisions.st[tm]["state"] == "open"
+    bot.gh.pr["statusCheckRollup"] = [{"__typename": "CheckRun", "status": "COMPLETED", "conclusion": "SUCCESS"}]
+    await bot._on_interaction(inter(f"dc:{tm}:go", iid="I3"))
+    await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I4"))
+    assert len(bot.gh.did("merge")) == 1
+
+
+async def test_changed_label_closes_the_card_and_the_poll_posts_it_again(tmp_path):
+    bot = make_bot(tmp_path)
+    tm, _ = await post_card(bot)
+    bot.gh.pr["labels"] = [{"name": "major"}]                        # labels changed after the card
+    await bot._on_interaction(inter(f"dc:{tm}:go"))
+    await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I2"))
+    assert bot.gh.did("merge") == []
+    assert bot.rest.edits[-1]["components"] == []                    # card closed
+    await bot.prcards.tick()                                         # the PR is still waiting: a new card
+    assert bot.rest.sent[-1]["components"]
 
 
 async def test_card_is_stale_when_the_commit_changed_since(tmp_path):
