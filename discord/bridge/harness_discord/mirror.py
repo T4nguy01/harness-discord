@@ -40,7 +40,7 @@ class Mirror:
 
     async def sync(self) -> None:
         """Called by the 10-minute layout sync. A failure here never breaks the layout sync."""
-        if not self.bot.cfg.get("mirror_web_sessions", True):
+        if not self.bot.cfg.get("mirror_web_sessions", False):
             return
         try:
             await self._sync()

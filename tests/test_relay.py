@@ -18,6 +18,8 @@ def test_routes():
     assert route(ev(1, "agents", agent="projects/a/topics/b/agents/c")) == "agents"
     assert route(ev(1, "shop")) == "notifications"
     assert route(ev(1, "shop", actions=[{"id": "allow", "label": "Allow"}])) == "alerts"
+    assert route(ev(1, "infra", "error")) == "alerts"                    # "Down: <site>"
+    assert route(ev(1, "infra", "success")) == "notifications"           # "Back up: <site>"
 
 
 def test_render_buttons_and_resolution():

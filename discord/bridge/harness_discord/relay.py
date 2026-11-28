@@ -40,6 +40,8 @@ def route(e: dict) -> str:
         return "crons"
     if e.get("source") in ("security", "system", "health", "backup", "telegram") or e.get("actions"):
         return "alerts"
+    if e.get("source") == "infra" and e.get("level") == "error":          # "Down: <site>" : un problème serveur
+        return "alerts"
     return "notifications"
 
 
@@ -374,8 +376,8 @@ class Relay:
                 except DiscordError as err:
                     tries = self.tries[("agent", path, m["at"])] = self.tries.get(("agent", path, m["at"]), 0) + 1
                     gone = err.status == 404 or (isinstance(err.body, dict) and err.body.get("code") == 10003)
-                    if gone or (err.transient and tries < MAX_TRIES):
-                        raise                                       # thread gone: agents() makes a new one; else the next tick resumes at this part
+                    if gone or (err.status == 429 and tries < MAX_TRIES):
+                        raise                                       # thread gone: agents() makes a new one; rate limited: the next tick resumes at this part (0/5xx: may be posted already, never resent)
                     log.warning("agent %s: result skipped after %d tries: %s", path, tries, err)
                     break
                 self.bot.remember(sent["id"], "agent:" + path)
@@ -387,17 +389,30 @@ class Relay:
             info.pop("part_at", None)
             self.bot.store.save()                                 # posted: never again after a restart
 
-    async def _agent_cat(self, project: str) -> str:
-        """The category of an agent group (one per Harness project: dev, video…), made on first use."""
+    async def _agent_cat(self, project: str, check: bool = False) -> str:
+        """The category of an agent group (one per Harness project: dev, video…), made on first use.
+        check=True: the saved id is verified against the server first (a category deleted by hand is replaced)."""
         b = self.bot
         key = "cat_agents:" + project
-        if not b.lay.get(key):
-            emoji = b.emojis.get(project, "")
-            title = f"{emoji or '🤖'}｜AGENTS · {project.upper()}"           # même style que les catégories existantes
-            c = await b.rest.create_channel(b.lay["guild"], title[:100], 4, overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
-            b.lay[key] = c["id"]
-            b.store.save()
-        return b.lay[key]
+        cid = b.lay.get(key)
+        if cid and not check:
+            return cid
+        if check:
+            live = {c["id"]: c for c in await b.rest.guild_channels(b.lay["guild"])}
+            if cid in live and live[cid]["type"] == 4:
+                return cid
+            tag = f"AGENTS · {project.upper()}"
+            for c in live.values():                                  # a category of that name already exists: reuse it
+                if c["type"] == 4 and tag in c["name"].upper():
+                    b.lay[key] = c["id"]
+                    b.store.save()
+                    return c["id"]
+        emoji = b.emojis.get(project, "")
+        title = f"{emoji or '🤖'}｜AGENTS · {project.upper()}"           # même style que les catégories existantes
+        c = await b.rest.create_channel(b.lay["guild"], title[:100], 4, overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
+        b.lay[key] = c["id"]
+        b.store.save()
+        return c["id"]
 
     async def _agent_channel(self, a: dict, info: dict) -> bool:
         """A private text channel for the agent, in the category of its group (created once; False when it cannot be made now)."""
@@ -410,8 +425,16 @@ class Relay:
         if cname in self.dup:
             cname = slug(f"{a['topic']}-{label}")
         topic = f"{a['project']}/{a['topic']} · {label}"
-        ch = await b.rest.create_channel(b.lay["guild"], cname, 0, parent=cat, topic=topic,
-                                         overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
+        make = lambda parent: b.rest.create_channel(b.lay["guild"], cname, 0, parent=parent, topic=topic,
+                                                    overwrites=private(b.lay["guild"], b.owner, b.gw.user_id))
+        try:
+            ch = await make(cat)
+        except DiscordError as e:
+            if e.status != 400 or "parent_id" not in str(e.body):    # not a stale category: a real error
+                raise
+            log.warning("category of %s is gone (%s): checked and made again", a["project"], e)
+            cat = await self._agent_cat(a["project"], check=True)     # one retry with a verified category
+            ch = await make(cat)
         info["thread"], info["kind"], info["group"] = ch["id"], "channel", a["project"]
         b.store.save()
         await asyncio.sleep(0.7)                                  # channel creation rate limit

@@ -51,7 +51,7 @@ thread per session.
   too long to be shown whole can only be denied. While one waits, the live status line says "waiting for your approval". The audit
   trail records tool, id and decision, never the request. The feed no longer posts its own copy of the same request.
 - **Open in Harness**: a link button (the plain address of Harness, no token) under the dashboard and under agent results.
-- **Threads**: `/close` archives **and locks** the thread (it is no longer deleted); session threads auto-archive after 7 days;
+- **Threads**: `/close` archives **and locks** the thread (it is no longer deleted); session threads auto-archive after 1 day;
   `alerts` gets a 2 second slow mode (once, when the bridge can set it).
 - **Message menus** (right-click a message -> Apps): **Send to Claude** (the text and files of that message go to the
   current session, or you pick the topic in a project channel) and **New session from message**. Owner only, answers are private.

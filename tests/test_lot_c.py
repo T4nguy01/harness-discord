@@ -31,6 +31,7 @@ def web(e, sid, title="", updated=None, **kw):
 
 @scenario
 async def test_mirror_creates_threads_for_recent_web_sessions(e):
+    e.bot.cfg["mirror_web_sessions"] = True     # le miroir est désactivé par défaut
     web(e, "W1", "Article")
     web(e, "W2", "Vieille", updated=time.time() - 31 * 86400)
     web(e, "W3", "Cron", cron=True)
@@ -61,6 +62,7 @@ async def test_mirror_is_capped_at_50_and_can_be_switched_off(e):
 
 @scenario
 async def test_mirror_renames_archives_and_restores(e):
+    e.bot.cfg["mirror_web_sessions"] = True     # le miroir est désactivé par défaut
     s = web(e, "W1", "Un")
     await e.bot.mirror.sync()
     s["title"] = "Deux"
@@ -79,6 +81,7 @@ async def test_mirror_renames_archives_and_restores(e):
 
 @scenario
 async def test_mirror_recreates_a_thread_deleted_by_hand(e):
+    e.bot.cfg["mirror_web_sessions"] = True     # le miroir est désactivé par défaut
     web(e, "W1", "Un")
     await e.bot.mirror.sync()
     e.bot.store.data["threads"]["W1"]["archived"] = True
@@ -98,6 +101,7 @@ async def test_mirror_failure_does_not_break_the_layout_sync(e):
 
 @scenario
 async def test_message_in_a_mirrored_thread_continues_the_session(e):
+    e.bot.cfg["mirror_web_sessions"] = True     # le miroir est désactivé par défaut
     web(e, "W1", "Un")
     await e.bot.mirror.sync()
     await e.fg.dispatch("MESSAGE_CREATE", msg("suite", channel="T1"))
@@ -109,6 +113,7 @@ async def test_message_in_a_mirrored_thread_continues_the_session(e):
 
 @scenario
 async def test_thread_name_outside_the_project_channel_carries_the_emoji(e):
+    e.bot.cfg["mirror_web_sessions"] = True     # le miroir est désactivé par défaut
     e.fh.projects[0]["emoji"] = "🛒"
     await e.bot.topics()
     assert e.bot.thread_name(TOPIC, "Titre") == "🛒 dev/blog · Titre"

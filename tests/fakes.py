@@ -163,6 +163,7 @@ class FakeDiscord:
         self.calls: list[tuple[str, str]] = []
         self.channels: dict[str, dict] = {}
         self.made: list[dict] = []                      # channels created in the guild
+        self.guild_chans: list[dict] = []               # what GET /guilds/{id}/channels lists
         self.fail_next: list[tuple[int, dict]] = []     # queued error responses (status, json body)
         self.n = 1000
         self.auth: set[str] = set()
@@ -207,6 +208,8 @@ class FakeDiscord:
         if (r := re.fullmatch(r"/channels/(\w+)/typing", path)):
             self.typing += 1
             return httpx.Response(204)
+        if (r := re.fullmatch(r"/guilds/(\w+)/channels", path)) and m == "GET":
+            return httpx.Response(200, json=self.guild_chans)
         if (r := re.fullmatch(r"/guilds/(\w+)/channels", path)) and m == "POST":
             c = {"id": f"C{len(self.made) + 1}", "name": body["name"], "parent_id": body.get("parent_id"), "topic": body.get("topic", "")}
             self.made.append(c)

@@ -318,7 +318,7 @@ class FollowMixin:
                 return await self.rest.send(channel, text, components=comps)
             except DiscordError as e:
                 log.warning("send to %s failed (%d/%d): %s", channel, n + 1, tries, e)
-                if not e.transient:
+                if e.status != 429:                    # 0 or 5xx: the message may be posted already; never send it twice
                     break
                 await asyncio.sleep(2 * (n + 1))
         return None

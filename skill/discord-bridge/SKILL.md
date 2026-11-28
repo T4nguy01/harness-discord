@@ -50,7 +50,7 @@ buttons leave a flag file that the bridge picks up within 10 s.
   with an `approval:<id>` ref are not posted again. Off = the feed alone relays them, as before.
 - Proactive messages (`proactive`): 08:00 task summary (silent, `notifications`, once a day), plan above 80 % and failed backup
   (`alerts`, once each). Switch off with `proactive: false`.
-- `/close` archives and locks the thread (no deletion); session threads auto-archive after 7 days; `alerts` has a 2 s slow mode;
+- `/close` archives and locks the thread (no deletion); session threads auto-archive after 1 day; `alerts` has a 2 s slow mode;
   the dashboard and agent results carry an "Open in Harness" link button.
 - Presence ("N sessions running" / "idle") and a pinned dashboard in `alerts` (`dashboard`; the pin needs Manage Messages,
   without it the dashboard is posted unpinned: look for "dashboard not pinned" in the journal).

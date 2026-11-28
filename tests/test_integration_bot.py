@@ -556,3 +556,18 @@ async def test_each_agent_gets_its_own_channel_duplicates_carry_the_topic_and_ol
     assert sorted(c["name"] for c in e.fd.made if c["parent_id"]) == ["blog-dependabot", "chat-dependabot"]
     assert [c["name"] for c in e.fd.made if not c["parent_id"]] == ["🤖｜AGENTS · DEV"]       # one category for the group
     assert e.bot.relay.agent_of_thread("OLDTHREAD") == ""
+
+
+@scenario
+async def test_agent_category_deleted_by_hand_is_checked_and_made_again(e):
+    """A saved agent category that no longer exists (400 parent_id) is replaced, and the channel is made in the new one."""
+    a = {"path": "projects/dev/topics/chat/agents/dependabot", "project": "dev", "topic": "chat", "name": "dependabot", "display_name": "dependabot"}
+    e.fh.agents = [a]
+    e.bot.lay["cat_agents:dev"] = "GONE"                                 # the saved id: no such channel any more
+    e.fd.guild_chans = []                                                # the server has no agent category
+    e.fd.fail_next = [(400, {"message": "Invalid Form Body", "code": 50035, "errors": {"parent_id": {"_errors": []}}})]
+    await e.bot.relay.agents()
+    cats = [c for c in e.fd.made if not c["parent_id"]]
+    assert [c["name"] for c in cats] == ["🤖｜AGENTS · DEV"]              # one new category
+    assert e.bot.lay["cat_agents:dev"] == cats[0]["id"]
+    assert [c["parent_id"] for c in e.fd.made if c["parent_id"]] == [cats[0]["id"]]   # the channel is in it
