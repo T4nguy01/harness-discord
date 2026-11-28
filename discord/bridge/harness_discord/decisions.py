@@ -58,6 +58,12 @@ class Decisions:
     async def stale(self, i: dict, key: str = "btn_stale") -> None:
         await self.bot.rest.respond(i, 4, self.bot.t(key), ephemeral=True)
 
+    async def stale_in_place(self, i: dict, act: str, key: str = "btn_stale") -> None:
+        """A dead button: on the « Oui, confirmer » question (act ok) the answer replaces it; else a new private answer."""
+        if act == "ok":
+            return await self.bot.rest.respond(i, 7, self.bot.t(key), components=[])
+        await self.stale(i, key)
+
     async def on_component(self, i: dict) -> None:
         b = self.bot
         m = CID.fullmatch(str((i.get("data") or {}).get("custom_id") or ""))
@@ -66,11 +72,11 @@ class Decisions:
         tok, act = m[1], m[2]
         rec = self.st.get(tok)
         if not rec or rec.get("state") != "open":
-            return await self.stale(i)
+            return await self.stale_in_place(i, act)
         if time.time() >= rec.get("exp", 0):
             rec["state"] = "expired"                                 # the card stays: the poll renews its buttons
             b.store.save()
-            return await self.stale(i, "btn_expired")
+            return await self.stale_in_place(i, act, "btn_expired")
         kind = rec["kind"]
         if act == "go":                                              # first click: ask, nothing happens yet
             return await b.rest.respond(i, 4, b.t("pr_confirm_" + kind.split("-", 1)[-1], ref=rec["ref"].get("label", "")),
@@ -101,9 +107,10 @@ class Decisions:
         await self.answer(i, text)
 
     async def answer(self, i: dict, text: str) -> None:
-        """The clicker always gets a visible answer (the card may be gone): a follow-up, private to them."""
+        """The clicker always gets a visible answer, in the same message: the « Oui, confirmer » question is edited
+        in place (its button goes), so there is no second message. The card may be gone: this still answers."""
         try:
-            await self.bot.rest.followup(i, self.bot.gw.app_id, text[:1900] or "ok", ephemeral=True)
+            await self.bot.rest.edit_original(i, self.bot.gw.app_id, text[:1900] or "ok", components=[])
         except DiscordError as e:
             log.warning("decision answer: %s", e)
 

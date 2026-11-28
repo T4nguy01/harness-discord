@@ -171,8 +171,7 @@ async def test_listed_user_may_press_but_only_once(tmp_path):
                          bot._on_interaction(inter(f"dc:{tm}:ok", user="555", iid="I3")),
                          bot._on_interaction(inter(f"dc:{tm}:ok", user="555", iid="I4")))
     assert len(bot.gh.did("merge")) == 1                             # a double (or triple) click merges once
-    assert [x["kind"] for x in responded(bot, "I4")] == [4]           # the late click: stale, shown privately
-    assert responded(bot, "I4")[0]["ephemeral"]
+    assert [x["kind"] for x in responded(bot, "I4")] == [7]           # the late click: the question is replaced in place
 
 
 async def test_expired_button_does_nothing_and_the_poll_renews_the_card(tmp_path):
@@ -263,7 +262,7 @@ async def test_unknown_or_forged_token_is_stale(tmp_path):
     await post_card(bot)
     await bot._on_interaction(inter("dc:ffffffffffffffff:ok"))
     await bot._on_interaction(inter("dc:not-a-token:ok", iid="I2"))
-    assert all(r["ephemeral"] and r["kind"] == 4 for r in bot.rest.responses)
+    assert [r["kind"] for r in bot.rest.responses] == [7, 4]           # jeton révoqué : question remplacée ; id forgé : réponse privée
     assert bot.gh.did("merge") == []
 
 
@@ -301,7 +300,14 @@ async def test_every_confirmed_click_gets_a_visible_answer(tmp_path):
     bot.gh.pr["labels"] = [{"name": "major"}]                        # la carte devient périmée : refus final
     await bot._on_interaction(inter(f"dc:{tm}:go"))
     await bot._on_interaction(inter(f"dc:{tm}:ok", iid="I2"))
-    assert len(bot.rest.followups) == 1 and bot.rest.followups[0]    # réponse visible au cliqueur
+    assert len(bot.rest.followups) == 1 and bot.rest.followups[0]    # réponse visible au cliqueur, éditée en place
+    assert "major" not in bot.rest.followups[0] and bot.rest.edits[-1]["components"] == []  # carte sans bouton
     await bot._on_interaction(inter(f"dc:{tr}:go", iid="I3"))        # jeton de la même carte : révoqué, réponse visible
     assert bot.rest.responses[-1]["kind"] == 4 and bot.rest.responses[-1]["ephemeral"]
     assert bot.rest.responses[-1]["content"]
+    bot.gh.pr["labels"] = []
+    bot.gh.pr["statusCheckRollup"] = []
+    tm2, _ = await post_card(bot)                                    # CI absente : la raison est dite en clair
+    await bot._on_interaction(inter(f"dc:{tm2}:go", iid="I5"))
+    await bot._on_interaction(inter(f"dc:{tm2}:ok", iid="I6"))
+    assert "aucune CI verte" in bot.rest.followups[-1] and "aucune" != bot.rest.followups[-1].split(": ")[-1]

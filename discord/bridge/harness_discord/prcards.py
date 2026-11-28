@@ -220,7 +220,7 @@ class PrCards:
         # « state » : pr list le filtre (--state open) et ne le renvoie pas ; pr view oui. Sans lui, Fusionner refuse toujours.
         rc, out, err = await self.gh("pr", "view", str(ref["n"]), "--repo", ref["repo"], "--json", sw.FIELDS + ",state")
         if rc != 0:
-            return t("pr_guard", why="gh " + err.strip()[:80]), False
+            return t("pr_guard", why=t("pr_gh", why=err.strip()[:80])), False
         pr = json.loads(out or "{}")
         if pr.get("state") != "OPEN" or pr.get("headRefOid") != ref["sha"]:
             return t("pr_gone"), True
@@ -247,7 +247,7 @@ class PrCards:
         rc, _, err = await self.gh("pr", "merge", str(ref["n"]), "--repo", ref["repo"], "--squash", "--delete-branch",
                                    "--match-head-commit", ref["sha"])
         if rc != 0:
-            return self.stop(ref, t("pr_guard", why="gh " + err.strip()[:80]), False)
+            return self.stop(ref, t("pr_guard", why=t("pr_gh", why=err.strip()[:80])), False)
         self.forget(ref["key"])
         return True, t("pr_merged", who=Approvals.who(i)), False
 
