@@ -145,3 +145,5 @@ link `<workspace>/.claude/skills/discord-bridge` and the two keys in Settings ->
 `discord/bridge/` is a small Python package (`httpx`, `websockets`); tests: from the repo root, `pip install -e "discord/bridge[dev]" && pytest` (the async tests need no pytest plugin).
 
 MIT licence.
+
+<!-- carte de test : boutons PR (texte de refus, réponse unique) -->
