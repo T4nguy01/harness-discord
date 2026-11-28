@@ -15,11 +15,13 @@ import httpx
 
 from . import fmt, layout
 from .commands import HERR, MENU_MAX, CommandsMixin, Pending
+from .decisions import Decisions
 from .discord_api import DiscordError, Gateway, Rest
 from .follow import (FOLLOW_GIVE_UP, FOLLOW_MAX_FAILS, FOLLOW_RESUME_MAX, FOLLOW_SAVE_EVERY, STATUS_EVERY,  # noqa: F401
                      Follower, FollowMixin)
 from .harness import Harness, HarnessError
 from .mirror import Mirror
+from .prcards import PrCards
 from .relay import DONE_COLOR, Relay, render
 from .audit import Audit
 from .store import Store
@@ -55,6 +57,11 @@ class Bot(CommandsMixin, FollowMixin):
         self.relay = Relay(self)
         self.relay_task: asyncio.Task | None = None
         self.approvals_task: asyncio.Task | None = None
+        self.buttons_users = {str(self.owner)} | {str(x) for x in settings.get("button_users") or []}   # who may press our buttons
+        self.decisions = Decisions(self)                            # Accord / Fusionner / Refuser: one-time tokens
+        self.prcards = PrCards(self)
+        self.decisions.handlers.update(self.prcards.handlers())
+        self.prcards_task: asyncio.Task | None = None
         self.mirror = Mirror(self)
         self.emojis: dict[str, str] = {}                            # project -> emoji (thread names)
         self.forwarded: OrderedDict[str, str] = OrderedDict()       # Discord message id -> channel, for messages sent to Claude
@@ -90,6 +97,8 @@ class Bot(CommandsMixin, FollowMixin):
             self.relay_task = asyncio.create_task(self.relay.run())
         if not self.approvals_task:
             self.approvals_task = asyncio.create_task(self.relay.approvals.run())
+        if not self.prcards_task:
+            self.prcards_task = asyncio.create_task(self.prcards.run())
         log.info("ready: commands registered, owner %s, %d project channels", self.owner, len(self.lay.get("projects", {})))
 
     async def register_commands(self) -> None:
@@ -469,7 +478,12 @@ class Bot(CommandsMixin, FollowMixin):
         user = (i.get("member") or {}).get("user") or i.get("user") or {}
         if i["type"] == 4:                                     # autocomplete: choices of the owner only
             return await self.on_autocomplete(i, user.get("id") == self.owner)
-        if user.get("id") != self.owner:
+        cid = str((i.get("data") or {}).get("custom_id") or "")
+        if i["type"] in (3, 5) and cid.startswith(("ap:", "dc:", "apm:")):     # our buttons: owner + button_users only
+            if str(user.get("id")) not in self.buttons_users:
+                self.audit.log("bouton", cid.split(":")[0], f"refus : {user.get('id', '?')}")   # silent: no answer to a stranger
+                return await self.rest.respond(i, 6)
+        elif user.get("id") != self.owner:
             return await self.rest.respond(i, 4, self.t("not_allowed"), ephemeral=True)
         if i["type"] == 3:
             return await self.on_component(i)
@@ -482,6 +496,8 @@ class Bot(CommandsMixin, FollowMixin):
         kind, _, pid = i["data"]["custom_id"].partition(":")
         if kind == "ap":                                       # a tool-call approval: Allow / Deny / Always / reason
             return await self.relay.approvals.on_component(i)
+        if kind == "dc":                                       # a one-time action button (merge / refuse a PR)
+            return await self.decisions.on_component(i)
         if await self.on_tool_component(i, kind):
             return
         p = self.pending.get(pid)

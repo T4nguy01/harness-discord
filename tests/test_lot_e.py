@@ -66,7 +66,7 @@ async def test_pending_request_is_posted_once_in_the_session_thread_with_buttons
     em = posts[0]["embeds"][0]
     assert em["color"] == approvals.ORANGE and "Bash" in em["title"] and "<#T1>" in em["fields"][0]["value"]
     assert "git push" not in em["description"] and "hunter2" not in em["description"] and "abcdef1234567890" not in em["description"]
-    assert ids(posts[0])[:2] == [f"ap:n:{RID}", f"ap:r:{RID}"]                              # a masked request cannot be allowed from here
+    assert ids(posts[0])[:3] == [f"ap:n:{RID}", f"ap:l:{RID}", f"ap:r:{RID}"]                              # a masked request cannot be allowed from here
     await e.bot.relay.approvals.tick()
     await e.bot.relay.approvals.tick()
     assert len(e.fd.in_channel("T1")) == 1                                       # no double post
@@ -80,7 +80,7 @@ async def test_request_of_an_unlinked_session_goes_to_alerts_and_long_ones_can_o
                       req(RID2, session="OTHER", clipped=True)]
     await e.bot.relay.approvals.tick()
     a, b = e.fd.in_channel("CA")
-    assert ids(a)[:2] == [f"ap:n:{RID}", f"ap:r:{RID}"] and "http://web" in json.dumps(a["components"])      # cut: no Allow, no Always
+    assert ids(a)[:3] == [f"ap:n:{RID}", f"ap:l:{RID}", f"ap:r:{RID}"] and "http://web" in json.dumps(a["components"])      # cut: no Allow, no Always
     assert f"ap:y:{RID2}" not in ids(b) and "ap:a:" + RID2 not in ids(b)
 
 
@@ -192,7 +192,7 @@ async def test_always_is_refused_when_harness_has_no_rule_for_it(e):
     link(e)
     e.fh.approvals = [req(always_rule="")]
     await e.bot.relay.approvals.tick()
-    assert ids(card(e)) == [f"ap:y:{RID}", f"ap:n:{RID}", f"ap:r:{RID}"]               # button not offered
+    assert ids(card(e)) == [f"ap:y:{RID}", f"ap:n:{RID}", f"ap:l:{RID}", f"ap:r:{RID}"]               # button not offered
     await click(e, f"ap:a:{RID}", "I1", card(e)["id"])                                  # forged / old click
     r = (await until(lambda: [x for x in e.fd.responses if x["id"] == "I1"], what="answer"))[-1]
     assert r["data"]["flags"] == 64 and e.fh.approval_posts == []
@@ -227,7 +227,8 @@ async def test_only_the_owner_can_decide(e):
     await e.bot.relay.approvals.tick()
     await click(e, f"ap:y:{RID}", "I1", card(e)["id"], user="666")
     r = (await until(lambda: [x for x in e.fd.responses if x["id"] == "I1"], what="refusal"))[-1]
-    assert r["data"]["flags"] == 64 and e.fh.approval_posts == []
+    assert r["type"] == 6 and "flags" not in r.get("data", {})        # silent: no answer to a stranger
+    assert e.fh.approval_posts == [] and any("refus" in str(x) for x in audit(e))
     assert e.bot.relay.approvals.st[RID]["done"] is False
 
 

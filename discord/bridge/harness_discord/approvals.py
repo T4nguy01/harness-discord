@@ -22,7 +22,7 @@ log = logging.getLogger("harness_discord.approvals")
 
 HERR = (HarnessError, httpx.HTTPError)
 RID = re.compile(r"[0-9a-f]{16}", re.ASCII)
-CID = re.compile(r"ap:([ynarc]):([0-9a-f]{16})", re.ASCII)      # y allow, n deny, a always (asks), r reason (form), c confirm always
+CID = re.compile(r"ap:([ynarcl]):([0-9a-f]{16})", re.ASCII)    # y allow, n deny, a always (asks), r reason (form), c confirm always, l later (snooze)
 MODAL = re.compile(r"apm:([0-9a-f]{16})", re.ASCII)
 ORANGE, GREEN, RED, GREY = 0xE67E22, 0x57F287, 0xED4245, 0x95A5A6
 EXCERPT = 1500
@@ -109,6 +109,8 @@ class Approvals:
         for rid, item in live.items():
             if rid not in st:
                 await self.post(rid, item)
+            elif st[rid].get("snooze_until") and time.time() >= st[rid]["snooze_until"] and rid not in self.deciding:
+                await self.repost(rid, item)                          # "Plus tard" is over: the request is posted again
         for rid, info in list(st.items()):
             if not info.get("done") and rid not in live and rid not in self.deciding:
                 await self.finish(rid, "gone", "", "")
@@ -144,6 +146,7 @@ class Approvals:
         row.append({"type": 2, "style": 4, "label": "❌ " + t("ap_deny"), "custom_id": f"ap:n:{rid}"})
         if whole and rule:
             row.append({"type": 2, "style": 2, "label": "🔁 " + t("ap_always"), "custom_id": f"ap:a:{rid}"})
+        row.append({"type": 2, "style": 2, "label": "⏰ " + t("ap_later"), "custom_id": f"ap:l:{rid}"})
         row.append({"type": 2, "style": 2, "label": "💬 " + t("ap_reason"), "custom_id": f"ap:r:{rid}"})
         comps = [{"type": 1, "components": row}]
         if not whole and str(b.web_url).startswith(("http://", "https://")):
@@ -171,6 +174,30 @@ class Approvals:
                         "rule": str(item.get("always_rule") or "") if whole else "", "done": False}
         b.store.save()
         await self.mark_waiting(str(item.get("session") or ""))
+
+    async def repost(self, rid: str, item: dict) -> None:
+        """Post the buttons again after "Plus tard". The grey card stays above, without buttons."""
+        b, info = self.bot, self.st[rid]
+        ch = self.channel_for(item) or info["channel"]
+        embed, comps, whole = self.build(rid, item, ch)
+        try:
+            m = await b.rest.send(ch, "", embeds=[embed], components=comps)
+        except DiscordError as e:
+            return log.warning("approval %s repost: %s", rid, e)     # next tick tries again
+        self.embeds[rid] = embed
+        info.update(channel=ch, message=m["id"], snooze_until=0, rule=str(item.get("always_rule") or "") if whole else "")
+        b.store.save()
+
+    async def snooze(self, i: dict, rid: str, info: dict) -> None:
+        """"Plus tard": the card turns grey without buttons, and comes back when the delay is over."""
+        b, t = self.bot, self.bot.t
+        mins = int(b.cfg.get("approval_snooze_min", 60) or 60)
+        info["snooze_until"] = time.time() + mins * 60
+        embed = dict(self.embeds.get(rid) or {"title": "🔐 " + t("ap_title", tool=info.get("tool") or "?"), "description": ""})
+        embed.update(color=GREY, fields=[f for f in embed.get("fields", []) if f.get("name") != t("ap_f_expires")]
+                     + [{"name": "⏰", "value": t("ap_snoozed", min=mins)}])
+        b.store.save()
+        await b.rest.respond(i, 7, embeds=[embed], components=[])   # the card itself is edited: no answer needed
 
     async def mark_waiting(self, sid: str) -> None:
         """The live status line of a session being followed says it waits for an approval."""
@@ -243,6 +270,8 @@ class Approvals:
                 return await b.rest.respond(i, 4, b.t("ap_no_rule"), ephemeral=True)
             return await b.rest.respond(i, 4, b.t("ap_confirm_always", rule=fmt.clip(info["rule"], 200)), ephemeral=True, components=[
                 {"type": 1, "components": [{"type": 2, "style": 4, "label": b.t("ap_confirm_btn"), "custom_id": f"ap:c:{rid}"}]}])
+        if act == "l":
+            return await self.snooze(i, rid, info)
         if rid in self.claimed:
             return await self.stale(i)
         self.claimed.add(rid)                                        # before any await: two quick clicks give one answer

@@ -41,6 +41,13 @@ def state_dir() -> Path:
 
 DEFAULTS = {
     "owner_id": "",          # the only Discord user the bot listens to
+    "button_users": [],      # other Discord ids allowed to press our buttons (the owner always is)
+    "button_ttl_s": 1800,    # a button (merge, refuse) works this long after its card was posted
+    "approval_snooze_min": 60,  # "Plus tard" on an approval: back in this many minutes
+    "pr_repos": [],          # GitHub repos whose PRs waiting for the owner get a card (empty = off)
+    "pr_channel": "",        # where the PR cards go (empty = the alerts channel)
+    "pr_poll_s": 600,        # how often the PR list is read
+    "pr_steward_py": "/root/maxxing/projects/dev/topics/equipe/pr-steward/steward.py",   # the policy (verdict) of the PR Steward
     "guild_id": "",          # the Discord server (empty = the only one the bot is in)
     "reply_mode": "live",    # live = a status message updated while Claude works | final = only the answer
     "relay_feed": True,      # post the Harness notifications feed (alerts, approvals, job reports)
