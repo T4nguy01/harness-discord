@@ -280,3 +280,14 @@ async def test_approval_plus_tard_goes_grey_then_comes_back(tmp_path):
     await ap.repost(RID, {"tool": "Bash", "input": {"command": "ls"}, "session": "", "always_rule": ""})
     assert bot.rest.sent[-1]["components"][0]["components"][0]["custom_id"] == f"ap:y:{RID}"
     assert ap.st[RID]["message"] == bot.rest.sent[-1]["id"] and ap.st[RID]["snooze_until"] == 0
+
+
+async def test_card_survives_a_restart_without_a_second_post(tmp_path):
+    """Redémarrage : prcards est dans state.json, le poller ne reposte pas la carte déjà là."""
+    bot = make_bot(tmp_path)
+    await post_card(bot)
+    assert len(bot.rest.sent) == 1
+    bot2 = make_bot(tmp_path)                                         # nouveau processus, même state.json
+    await bot2.prcards.tick()
+    assert bot2.rest.sent == []
+    assert f"{REPO}#7" in bot2.store.data["prcards"]
