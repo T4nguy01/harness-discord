@@ -249,14 +249,13 @@ async def test_red_ci_is_refused_without_merging(tmp_path):
     assert "rouge" in bot.rest.edits[-1]["embeds"][0]["fields"][-1]["value"]
 
 
-async def test_refuse_closes_with_a_note_after_two_clicks(tmp_path):
+async def test_refuse_records_the_decision_without_closing_the_pr(tmp_path):
     bot = make_bot(tmp_path)
     _, tr = await post_card(bot)
     await bot._on_interaction(inter(f"dc:{tr}:go"))
     await bot._on_interaction(inter(f"dc:{tr}:ok", iid="I2"))
-    close = bot.gh.did("close")[0]
-    assert close[:4] == ("pr", "close", "7", "--repo") and "--comment" in close
-    assert bot.gh.did("merge") == []
+    assert bot.gh.did("close") == [] and bot.gh.did("merge") == []
+    assert any(a["cmd"] == "bouton" and "ok" in a["result"] for a in audit(bot))
 
 
 async def test_unknown_or_forged_token_is_stale(tmp_path):

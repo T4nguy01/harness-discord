@@ -1,11 +1,10 @@
 """Cartes de pull request à valider (Discord), avec Fusionner / Voir / Refuser.
 
 Source : la politique du PR Steward (approvals.yml). Seules les PR au verdict « accord-proprietaire » ont une carte.
-Fusionner et Refuser : deux clics (Decisions). Au clic « ok », la PR est relue sur GitHub et doit encore correspondre :
+Fusionner : deux clics (Decisions). Refuser n'enregistre que la décision : la PR reste ouverte. Au clic « ok », la PR est relue sur GitHub et doit encore correspondre :
 ouverte, même commit, même cible et mêmes étiquettes que sur la carte, verdict toujours « accord-proprietaire ».
 Fusionner exige en plus : pas brouillon, CI verte (CANCELLED et STALE comptent comme rouge), fusionnable.
-Puis `gh pr merge --squash --match-head-commit <sha>` (jamais --admin, jamais --force). Refuser = fermer la PR avec un commentaire.
-Si le contrôle échoue pour une raison passagère (CI en cours, brouillon), la carte garde ses boutons.
+Puis `gh pr merge --squash --match-head-commit <sha>` (jamais --admin, jamais --force). Si le contrôle échoue pour une raison passagère (CI en cours, brouillon), la carte garde ses boutons.
 Si la PR a changé (commit, cible, étiquettes), la carte est fermée et le poller la reposte à jour.
 Les jetons arrivent à expiration : le poller les renouvelle avant l'échéance. Désactivé tant que `pr_repos` est vide."""
 from __future__ import annotations
@@ -25,7 +24,6 @@ from .discord_api import DiscordError
 log = logging.getLogger("harness_discord.prcards")
 
 ORANGE, GREY = 0xE67E22, 0x95A5A6
-REFUSE_NOTE = "Fermée (refusée) depuis Discord par le propriétaire."
 BAD_CHECKS = ("CANCELLED", "STALE")
 
 GhFn = Callable[..., Awaitable[tuple[int, str, str]]]
@@ -257,11 +255,8 @@ class PrCards:
         why, final = await self.guard(rec, need_ci=False)
         if why:
             return self.stop(ref, why, final)
-        rc, _, err = await self.gh("pr", "close", str(ref["n"]), "--repo", ref["repo"], "--comment", REFUSE_NOTE)
-        if rc != 0:
-            return self.stop(ref, t("pr_guard", why="gh " + err.strip()[:80]), False)
-        self.forget(ref["key"])
-        return True, t("pr_closed", who=Approvals.who(i)), False
+        self.forget(ref["key"])                                      # décision enregistrée seulement : la PR reste ouverte
+        return True, t("pr_refused", who=Approvals.who(i)), False
 
     def stop(self, ref: dict, why: str, final: bool) -> tuple[bool, str, bool]:
         """A refused action. Final: the card closes and the poll posts the PR again. Else the buttons stay (retry)."""
