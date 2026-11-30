@@ -85,7 +85,7 @@ class PrCards:
     async def tick(self) -> None:
         b = self.bot
         repos = [r for r in (b.cfg.get("pr_repos") or []) if isinstance(r, str) and "/" in r]
-        ch = b.cfg.get("pr_channel") or b.lay.get("alerts")
+        ch = b.cfg.get("pr_channel") or b.lay.get("prs") or b.lay.get("alerts")
         if not repos or not ch:
             return
         sw = self.steward()
@@ -136,17 +136,34 @@ class PrCards:
         return {"label": key, "repo": repo, "n": pr["number"], "sha": pr.get("headRefOid"), "key": key,
                 "base": pr.get("baseRefName"), "labels": labels_of(pr)}
 
+    @staticmethod
+    def risk(why: list, pr: dict) -> tuple[str, str]:
+        """(niveau, clé de texte) d'après les motifs du Steward et la taille du diff. raccourci : règle simple, à affiner si les motifs changent."""
+        txt = " ".join(why).lower()
+        size = int(pr.get("additions") or 0) + int(pr.get("deletions") or 0)
+        if "protégée" in txt or "majeure" in txt:
+            return "high", "pr_risk_high"
+        if "tierce" in txt or "lecture seule" in txt or size > 500:
+            return "mid", "pr_risk_mid"
+        return "low", "pr_risk_low"
+
     def card(self, key: str, repo: str, pr: dict, why: list, tokens: tuple[str, str]) -> tuple[dict, list]:
+        """Carte courte : titre de la PR en grand, puis auteur, CI, taille, risque. Tout dans la description (lisible en thème clair et sombre)."""
         t = self.bot.t
-        ci = {"ok": "pr_ci_ok", "pending": "pr_ci_pending", "fail": "pr_ci_fail", "none": "pr_ci_none"}
+        ci = {"ok": "pr_ci_ok_s", "pending": "pr_ci_pending_s", "fail": "pr_ci_fail_s", "none": "pr_ci_none_s"}
+        icon = {"ok": "🟢", "pending": "🟡", "fail": "🔴", "none": "⚪"}
         state = self.ci_state(pr)
-        embed = {"title": fmt.clip(t("pr_title", ref=key), 240), "color": ORANGE, "description": fmt.clip(str(pr.get("title") or ""), 300),
-                 "fields": [{"name": t("pr_f_repo"), "value": repo, "inline": True},
-                            {"name": t("pr_f_base"), "value": str(pr.get("baseRefName") or "?"), "inline": True},
-                            {"name": t("pr_f_ci"), "value": t(ci.get(state, "pr_ci_none")), "inline": True},
-                            {"name": t("pr_f_why"), "value": fmt.clip("; ".join(why), 500) or "–"},
-                            {"name": t("pr_f_commit"), "value": str(pr.get("headRefOid") or "")[:7] or "–", "inline": True}],
-                 "footer": {"text": key}}
+        level, rk = self.risk(why, pr)
+        author = str((pr.get("author") or {}).get("login") or "?")
+        size = t("pr_size", add=int(pr.get("additions") or 0), dele=int(pr.get("deletions") or 0), files=int(pr.get("changedFiles") or 0))
+        why_s = fmt.clip("; ".join(str(w) for w in why), 200)
+        lines = [f"## {fmt.clip(str(pr.get('title') or ''), 200)}", "",
+                 f"👤 **{t('pr_f_author')}** : {fmt.clip(author, 60)}",
+                 f"{icon.get(state, '⚪')} **{t('pr_f_ci')}** : {t(ci.get(state, 'pr_ci_none_s'))}",
+                 f"📏 **{t('pr_f_size')}** : {size}",
+                 f"{ {'high': '🔴', 'mid': '🟠', 'low': '🟢'}[level] } **{t('pr_f_risk')}** : {t(rk)}" + (f" ({why_s})" if why_s and level != "low" else "")]
+        embed = {"title": fmt.clip(t("pr_title", ref=repo, n=pr["number"]), 240), "color": ORANGE, "description": "\n".join(lines),
+                 "footer": {"text": f"{key} · {str(pr.get('headRefOid') or '')[:7]} → {pr.get('baseRefName') or '?'}"}}
         comps = [{"type": 1, "components": [
             {"type": 2, "style": 3, "label": "✅ " + t("pr_merge"), "custom_id": f"dc:{tokens[0]}:go"},
             {"type": 2, "style": 4, "label": "❌ " + t("pr_refuse"), "custom_id": f"dc:{tokens[1]}:go"},

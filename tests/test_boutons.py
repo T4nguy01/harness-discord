@@ -126,7 +126,7 @@ async def test_card_is_posted_with_merge_refuse_and_view(tmp_path):
     card = bot.rest.sent[-1]
     assert card["channel"] == "AL" and card["embeds"][0]["color"] == prcards.ORANGE
     row = card["components"][0]["components"]
-    assert [c["label"].split(" ", 1)[1] for c in row] == ["Fusionner", "Refuser", "Voir"]
+    assert [c["label"].split(" ", 1)[1] for c in row] == ["Fusionner la PR", "Refuser (reste ouverte)", "Voir sur GitHub"]
     assert row[2]["url"] == f"https://github.com/{REPO}/pull/7" and row[2]["style"] == 5
     assert tm != tr and bot.decisions.st[tm]["state"] == "open"
     await bot.prcards.tick()                                          # same commit: no second card
@@ -311,3 +311,29 @@ async def test_every_confirmed_click_gets_a_visible_answer(tmp_path):
     await bot._on_interaction(inter(f"dc:{tm2}:go", iid="I5"))
     await bot._on_interaction(inter(f"dc:{tm2}:ok", iid="I6"))
     assert "aucune CI verte" in bot.rest.followups[-1] and "aucune" != bot.rest.followups[-1].split(": ")[-1]
+
+
+async def test_card_is_short_and_in_french(tmp_path):
+    """Carte : titre en grand, auteur, CI, taille, risque ; pas de champs ; texte en français."""
+    bot = make_bot(tmp_path, pr(additions=120, deletions=30, changedFiles=4, baseRefName="main"))
+    bot.prcards.steward().P["owner_approval_required"]["protected_bases"] = [f"{REPO}:main"]
+    await post_card(bot)
+    e = bot.rest.sent[-1]["embeds"][0]
+    d = e["description"]
+    assert "fields" not in e and d.startswith("## Corriger le rendu")
+    assert "**Auteur** : claude" in d and "**CI** : verte" in d and "+120 −30 dans 4 fichier(s)" in d
+    assert "**Risque** : élevé" in d and "protégée" in d
+    assert REPO in e["title"] and "n°7" in e["title"]
+
+
+async def test_risk_levels():
+    r = prcards.PrCards.risk
+    assert r(["PR tierce (x)"], {})[0] == "mid" and r(["PR majeure"], {})[0] == "high"
+    assert r(["autre"], {"additions": 400, "deletions": 200})[0] == "mid" and r(["autre"], {})[0] == "low"
+
+
+async def test_card_goes_to_the_pr_channel_of_the_layout(tmp_path):
+    bot = make_bot(tmp_path, cfg={"pr_channel": ""})
+    bot.lay["prs"] = "PR"
+    await bot.prcards.tick()
+    assert bot.rest.sent[-1]["channel"] == "PR"

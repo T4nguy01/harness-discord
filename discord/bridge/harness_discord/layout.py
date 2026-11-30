@@ -14,16 +14,16 @@ ALERTS_SLOWMODE = 2          # seconds between two messages in #alerts
 
 NAMES = {
     "en": {"cat_system": "Harness", "cat_projects": "Projects", "cat_archive": "Archives",
-           "alerts": "alerts", "notifications": "notifications", "crons": "crons", "agents": "agents",
+           "alerts": "alerts", "notifications": "notifications", "crons": "crons", "agents": "agents", "prs": "pr-review",
            "t_alerts": "Server problems, failed jobs, update and sign-in alerts.",
            "t_notifications": "The Harness notifications feed (sales, orders, your scripts).",
-           "t_crons": "Reports of scheduled jobs.", "t_agents": "Agent results and their requests (Allow / Deny).",
+           "t_crons": "Reports of scheduled jobs.", "t_prs": "Pull requests waiting for you: Merge / Refuse / View.", "t_agents": "Agent results and their requests (Allow / Deny).",
            "t_project": "Project {name}: write here to start a session (a thread per session)."},
     "fr": {"cat_system": "Harness", "cat_projects": "Projets", "cat_archive": "Archives",
-           "alerts": "alertes", "notifications": "notifications", "crons": "crons", "agents": "agents",
+           "alerts": "alertes", "notifications": "notifications", "crons": "crons", "agents": "agents", "prs": "🔀｜validation-pr",
            "t_alerts": "Problèmes serveur, jobs en échec, alertes de mise à jour et de connexion.",
            "t_notifications": "Le flux de notifications de Harness (ventes, commandes, tes scripts).",
-           "t_crons": "Rapports des tâches planifiées.", "t_agents": "Résultats des agents et leurs demandes (Autoriser / Refuser).",
+           "t_crons": "Rapports des tâches planifiées.", "t_prs": "Pull requests à valider : Fusionner / Refuser / Voir.", "t_agents": "Résultats des agents et leurs demandes (Autoriser / Refuser).",
            "t_project": "Projet {name} : écris ici pour démarrer une session (un fil par session)."},
 }
 
@@ -129,7 +129,7 @@ async def ensure(rest: Rest, lay: dict, guild: str, owner: str, bot: str, projec
     old = [c["id"] for c in chans.values() if c["type"] == TEXT] if first_run else []       # what existed before us
     system = await e.cat("cat_system", n["cat_system"], e.overwrites())
     projs = await e.cat("cat_projects", n["cat_projects"], e.overwrites()) if project_channels else ""
-    for k in ("alerts", "notifications", "crons"):
+    for k in ("alerts", "notifications", "crons", "prs"):
         lay[k] = await e.text(k, n[k], system, n["t_" + k])
     lay.setdefault("projects", {})
     for p in (projects if project_channels else []):
