@@ -79,7 +79,9 @@ TD = {
         # tool-call approvals
         "ap_title": "Approval needed: {tool}", "ap_later": "Later", "ap_snoozed": "Snoozed: back in {min} min", "ap_allow": "Allow",
         "btn_stale": "This button is no longer valid.", "btn_expired": "This button has expired.", "btn_done": "Already done.",
-        "pr_title": "Pull request to approve: {ref}", "pr_merge": "Merge", "pr_refuse": "Refuse", "pr_view": "View",
+        "pr_title": "PR to approve · {ref} #{n}", "pr_merge": "Merge the PR", "pr_refuse": "Refuse (stays open)", "pr_view": "View on GitHub", "pr_f_author": "Author", "pr_f_size": "Size", "pr_f_risk": "Risk", "pr_size": "+{add} −{dele} in {files} file(s)",
+        "pr_ci_ok_s": "green", "pr_ci_pending_s": "running", "pr_ci_fail_s": "red", "pr_ci_none_s": "none",
+        "pr_risk_high": "high", "pr_risk_mid": "medium", "pr_risk_low": "low",
         "pr_confirm_merge": "Confirm the squash merge of {ref}?", "pr_confirm_refuse": "Confirm refusal of {ref}? (recorded only, the PR stays open)", "pr_refused": "Refusal recorded by {who} (PR left open)",
         "pr_confirm_btn": "Yes, confirm", "pr_merged": "Merged (squash) by {who}", "pr_closed": "Refused (closed) by {who}",
         "pr_guard": "Refused: {why}", "pr_gh": "GitHub refused or did not answer: {why}", "pr_gone": "PR no longer open or changed since the card", "pr_changed": "target, labels or verdict changed since the card: the decision is taken again","pr_f_repo": "Repository",
@@ -158,7 +160,9 @@ TD = {
         # approbations d'outils
         "ap_title": "Approbation requise : {tool}", "ap_later": "Plus tard", "ap_snoozed": "Reporté : retour dans {min} min", "ap_allow": "Accord",
         "btn_stale": "Ce bouton n'est plus valable.", "btn_expired": "Ce bouton a expiré.", "btn_done": "Déjà fait.",
-        "pr_title": "Pull request à valider : {ref}", "pr_merge": "Fusionner", "pr_refuse": "Refuser", "pr_view": "Voir",
+        "pr_title": "PR à valider · {ref} n°{n}", "pr_merge": "Fusionner la PR", "pr_refuse": "Refuser (reste ouverte)", "pr_view": "Voir sur GitHub", "pr_f_author": "Auteur", "pr_f_size": "Taille", "pr_f_risk": "Risque", "pr_size": "+{add} −{dele} dans {files} fichier(s)",
+        "pr_ci_ok_s": "verte", "pr_ci_pending_s": "en cours", "pr_ci_fail_s": "rouge", "pr_ci_none_s": "aucune",
+        "pr_risk_high": "élevé", "pr_risk_mid": "moyen", "pr_risk_low": "faible",
         "pr_confirm_merge": "Confirmer la fusion (squash) de {ref} ?", "pr_confirm_refuse": "Confirmer le refus de {ref} ? (décision enregistrée, la PR reste ouverte)", "pr_refused": "Refus enregistré par {who} (PR laissée ouverte)",
         "pr_confirm_btn": "Oui, confirmer", "pr_merged": "Fusionnée (squash) par {who}", "pr_closed": "Refusée (fermée) par {who}",
         "pr_guard": "Refusé : {why}", "pr_gh": "GitHub a refusé ou n'a pas répondu : {why}", "pr_gone": "PR plus ouverte ou changée depuis la carte", "pr_changed": "cible, étiquettes ou verdict changés depuis la carte : la décision est à reprendre","pr_f_repo": "Dépôt",
